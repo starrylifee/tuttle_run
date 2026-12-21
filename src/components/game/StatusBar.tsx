@@ -1,41 +1,23 @@
-interface StatusBarProps {
-  level: number;
-  totalLevels: number;
-  elapsedText: string;
-  commandCount: number;
-  unitText: string;
-}
+import { LEVELS } from '../../data/gameData';
+import type { Expedition } from '../../types/game';
+import { Icon } from './Icon';
 
-export function StatusBar({
-  level,
-  totalLevels,
-  elapsedText,
-  commandCount,
-  unitText,
-}: StatusBarProps) {
-  return (
-    <section className="status-grid">
-      <article className="status-card">
-        <span className="status-card__label">레벨</span>
-        <strong>
-          {level} / {totalLevels}
-        </strong>
-      </article>
-
-      <article className="status-card">
-        <span className="status-card__label">시간</span>
-        <strong>{elapsedText}</strong>
-      </article>
-
-      <article className="status-card">
-        <span className="status-card__label">명령</span>
-        <strong>{commandCount}개</strong>
-      </article>
-
-      <article className="status-card">
-        <span className="status-card__label">단위</span>
-        <strong>{unitText}</strong>
-      </article>
-    </section>
-  );
+export function StatusBar({ session }: { session: Expedition }) {
+  return <div className="progress-line">
+    <ol className="steps" aria-label="단계별 탐험">
+      {LEVELS.map(({ id }) => {
+        const done = session.found.includes(id);
+        const active = session.level === id && session.screen === 'play';
+        const later = session.skipped.includes(id);
+        const state = done ? '찾음' : active ? '도전 중' : later ? '나중에 풀기' : '아직';
+        return <li key={id} className={done ? 'done' : active ? 'current' : later ? 'later' : ''}
+          aria-current={active ? 'step' : undefined} aria-label={`${id}단계 ${state}`}>
+          {done ? <Icon name="check" size={24} /> : id}
+        </li>;
+      })}
+    </ol>
+    <div className="collected" aria-live="polite">
+      <Icon name="chest" size={34} /> <span>보물</span> {session.found.length} / {LEVELS.length}
+    </div>
+  </div>;
 }

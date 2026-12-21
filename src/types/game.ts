@@ -1,21 +1,6 @@
 export type RotationDirection = 'left' | 'right' | 'none';
-export type ToastTone = 'success' | 'error' | 'info';
-export type ObstacleShape = 'rect' | 'ellipse';
-export type StageSolutionReason = 'success' | 'giveup';
-
-export interface Point {
-  x: number;
-  y: number;
-}
-
-export interface TurtleState extends Point {
-  angle: number;
-}
-
-export interface PathSegment {
-  from: Point;
-  to: Point;
-}
+export interface Point { x: number; y: number }
+export interface TurtleState extends Point { angle: number }
 
 export interface MoveCommand {
   type: 'move';
@@ -23,27 +8,20 @@ export interface MoveCommand {
   angle: number;
   distanceCm: number;
 }
+export type GameCommand = MoveCommand | { type: 'catch' };
 
-export interface CatchCommand {
-  type: 'catch';
-}
-
-export type GameCommand = MoveCommand | CatchCommand;
-
-export interface CommandDraft {
+// Empty input is editable, but it is never executed as a zero-length instruction.
+export interface Move {
   rotation: RotationDirection;
-  angle: number;
-  distanceCm: number;
+  distanceCm: number | null;
 }
 
-export interface Obstacle {
+export interface Obstacle extends Point {
   id: string;
   name: string;
-  x: number;
-  y: number;
   width: number;
   height: number;
-  shape: ObstacleShape;
+  shape: 'rect' | 'ellipse';
   tone: string;
 }
 
@@ -56,40 +34,33 @@ export interface LevelConfig {
   solution: GameCommand[];
 }
 
+export interface CollisionResult {
+  kind: 'obstacle' | 'boundary';
+  safePoint: Point;
+  collisionPoint: Point;
+  obstacle?: Obstacle;
+}
+
 export interface GameRecord {
   id: string;
   completedAt: string;
   durationMs: number;
 }
 
-export interface StoredSession {
+export interface Expedition {
   level: number;
-  commands: GameCommand[];
-  turtle: TurtleState;
-  pathSegments: PathSegment[];
-  runStartedAt: number | null;
-  draft: CommandDraft;
+  moves: Move[];
+  found: number[];
+  skipped: number[];
+  hints: number[];
+  attempts: number;
+  startedAt: number | null;
+  screen: 'play' | 'found' | 'review' | 'finished';
+  result: GameRecord | null;
 }
 
 export interface StoredGameData {
-  session: StoredSession;
+  session: Expedition;
   records: GameRecord[];
-}
-
-export interface ToastMessage {
-  id: string;
-  message: string;
-  tone: ToastTone;
-}
-
-export interface StageSolutionState {
-  level: number;
-  reason: StageSolutionReason;
-}
-
-export interface CollisionResult {
-  kind: 'obstacle' | 'boundary';
-  safePoint: Point;
-  collisionPoint: Point;
-  obstacle?: Obstacle;
+  legacyRecords: GameRecord[];
 }

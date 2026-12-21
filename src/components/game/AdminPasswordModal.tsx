@@ -40,13 +40,13 @@ export function AdminPasswordModal({
   return (
     <ModalShell
       isOpen={isOpen}
-      eyebrow="관리자 확인"
-      title="정답 보기를 열어 주세요"
+      eyebrow="선생님 확인"
+      title="풀이 예시를 볼까요?"
       onClose={onClose}
       actions={
         <>
           <button className="button button--subtle" onClick={onClose}>
-            취소
+            돌아가기
           </button>
           <button className="button button--primary" onClick={handleSubmit}>
             정답 보기
@@ -55,7 +55,7 @@ export function AdminPasswordModal({
       }
     >
       <div className="modal-copy">
-        <p>정답 보기는 관리자만 열 수 있어요. 관리자 비밀번호를 입력해 주세요.</p>
+        <p>선생님이 열어 주세요. 풀이를 보면 지금 만든 길이 지워져요.</p>
       </div>
 
       <label className="field password-modal__field">
@@ -80,7 +80,7 @@ export function AdminPasswordModal({
         />
       </label>
 
-      {errorMessage ? <p className="password-modal__error">{errorMessage}</p> : null}
+      {errorMessage ? <p role="alert" className="password-modal__error">{errorMessage}</p> : null}
     </ModalShell>
   );
 }

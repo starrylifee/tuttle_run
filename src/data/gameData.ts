@@ -1,5 +1,4 @@
 import type {
-  CommandDraft,
   GameCommand,
   LevelConfig,
   Obstacle,
@@ -16,12 +15,6 @@ export const TREASURE_CATCH_RADIUS = 56;
 export const MAX_RECORDS = 8;
 export const MIN_MOVE_CM = 1;
 export const MAX_MOVE_CM = 99;
-
-export const DEFAULT_COMMAND_DRAFT: CommandDraft = {
-  rotation: 'none',
-  angle: 90,
-  distanceCm: 5,
-};
 
 function move(rotation: RotationDirection, angle: number, distanceCm: number): GameCommand {
   return {
@@ -60,7 +53,7 @@ export const LEVELS: LevelConfig[] = [
     label: '주차장 아래 첫 보물',
     start: { x: 480, y: 100, angle: 180 },
     treasure: { x: 390, y: 150 },
-    goal: '먼저 아래로 내려온 뒤 왼쪽으로 꺾어 첫 번째 보물을 잡아 보세요.',
+    goal: '거북이의 등 가운데가 노란 원 안에 오게 해요.',
     solution: [move('right', 90, 7), catchCommand],
   },
   {
@@ -68,7 +61,7 @@ export const LEVELS: LevelConfig[] = [
     label: '본관 옆 긴 직선',
     start: { x: 480, y: 100, angle: 180 },
     treasure: { x: 100, y: 120 },
-    goal: '윗길을 따라 길게 이동해 왼쪽 끝 보물을 잡아 보세요.',
+    goal: '본관 아래로 지나갈 만큼 먼저 내려와요.',
     solution: [move('none', 0, 2), move('right', 90, 33), catchCommand],
   },
   {
@@ -76,7 +69,7 @@ export const LEVELS: LevelConfig[] = [
     label: '강당 오른쪽 통로',
     start: { x: 480, y: 100, angle: 180 },
     treasure: { x: 555, y: 420 },
-    goal: '오른쪽 통로를 지나 아래쪽 강당 옆 보물까지 가 보세요.',
+    goal: '강당 오른쪽 좁은 길로 들어가요.',
     solution: [move('none', 0, 10), move('left', 90, 9), move('right', 90, 17), catchCommand],
   },
   {
@@ -84,7 +77,7 @@ export const LEVELS: LevelConfig[] = [
     label: '수돗가 위쪽 길',
     start: { x: 480, y: 100, angle: 180 },
     treasure: { x: 100, y: 280 },
-    goal: '윗길로 간 뒤 아래로 내려와 수돗가 위쪽 보물을 잡아 보세요.',
+    goal: '운동장 위를 지나 수돗가 쪽으로 가요.',
     solution: [move('none', 0, 13), move('right', 90, 36), catchCommand],
   },
   {
@@ -92,7 +85,7 @@ export const LEVELS: LevelConfig[] = [
     label: '텃밭 가는 긴 길',
     start: { x: 480, y: 100, angle: 180 },
     treasure: { x: 160, y: 420 },
-    goal: '운동장을 피해 왼쪽 아래 길로 돌아 마지막 보물을 잡아 보세요.',
+    goal: '운동장과 텃밭 사이를 지나가요.',
     solution: [move('none', 0, 10), move('right', 90, 32), move('left', 90, 17), catchCommand],
   },
 ];

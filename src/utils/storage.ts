@@ -1,218 +1,114 @@
-import {
-  DEFAULT_COMMAND_DRAFT,
-  LEVELS,
-  MAP_UNITS_PER_CM,
-  MAX_MOVE_CM,
-  MAX_RECORDS,
-  MIN_MOVE_CM,
-} from '../data/gameData';
-import type {
-  CommandDraft,
-  GameCommand,
-  GameRecord,
-  PathSegment,
-  StoredGameData,
-  StoredSession,
-  TurtleState,
-} from '../types/game';
+import { LEVELS, MAP_UNITS_PER_CM, MAX_RECORDS } from '../data/gameData';
+import type { GameRecord, Move, StoredGameData } from '../types/game';
+import { firstMove, missing, startExpedition } from './expedition';
+import { validDistance } from './route';
 
-const STORAGE_KEY = 'turtle-school-treasure-run:v1';
+export const STORAGE_KEY = 'turtle-school-treasure-run:v2';
+const OLD_KEY = 'turtle-school-treasure-run:v1';
 
-function sanitizeAngle(rotation: CommandDraft['rotation'], _value: unknown) {
-  if (rotation === 'none') {
-    return 0;
-  }
-
-  return 90;
+function object(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
+function stageId(id: unknown): id is number {
+  return typeof id === 'number' && LEVELS.some(level => level.id === id);
 }
 
-function sanitizeLevel(value: unknown) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return 1;
-  }
-
-  return Math.min(Math.max(Math.round(value), 1), LEVELS.length);
+function stageIds(arr: unknown): number[] {
+  return Array.isArray(arr) ? Array.from(new Set(arr.filter(stageId))) : [];
 }
 
-function sanitizeTurtle(value: unknown, fallback: TurtleState): TurtleState {
-  if (!isObject(value)) {
-    return fallback;
-  }
-
-  const x = typeof value.x === 'number' ? value.x : fallback.x;
-  const y = typeof value.y === 'number' ? value.y : fallback.y;
-  const angle = typeof value.angle === 'number' ? value.angle : fallback.angle;
-
-  return { x, y, angle };
-}
-
-function sanitizeDraft(value: unknown): CommandDraft {
-  if (!isObject(value)) {
-    return { ...DEFAULT_COMMAND_DRAFT };
-  }
-
-  const rotation =
-    value.rotation === 'left' || value.rotation === 'right' || value.rotation === 'none'
-      ? value.rotation
-      : DEFAULT_COMMAND_DRAFT.rotation;
-
-  return {
-    rotation,
-    angle: sanitizeAngle(rotation, value.angle),
-    distanceCm:
-      typeof value.distanceCm === 'number'
-        ? clampDistanceCm(value.distanceCm)
-        : typeof value.distance === 'number'
-          ? clampDistanceCm(Math.round(value.distance / MAP_UNITS_PER_CM))
-          : DEFAULT_COMMAND_DRAFT.distanceCm,
-  };
-}
-
-function clampDistanceCm(value: number) {
-  return Math.min(Math.max(Math.round(value), MIN_MOVE_CM), MAX_MOVE_CM);
-}
-
-function sanitizeCommands(value: unknown): GameCommand[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value.reduce<GameCommand[]>((commands, entry) => {
-    if (!isObject(entry) || typeof entry.type !== 'string') {
-      return commands;
+function readMoves(input: unknown): Move[] {
+  const moves: Move[] = [];
+  if (Array.isArray(input)) {
+    for (const m of input) {
+      if (!object(m) || m.type === 'catch') continue;
+      const rotation = m.rotation === 'left' || m.rotation === 'right' ? m.rotation : 'none';
+      const distance = typeof m.distanceCm === 'number' ? m.distanceCm :
+        typeof m.distance === 'number' ? Math.round(m.distance / MAP_UNITS_PER_CM) : null;
+      moves.push({ rotation, distanceCm: validDistance(distance) ? distance : null });
     }
-
-    if (entry.type === 'catch') {
-      commands.push({ type: 'catch' });
-      return commands;
-    }
-
-    if (entry.type !== 'move') {
-      return commands;
-    }
-
-    const rotation =
-      entry.rotation === 'left' || entry.rotation === 'right' || entry.rotation === 'none'
-        ? entry.rotation
-        : DEFAULT_COMMAND_DRAFT.rotation;
-
-    commands.push({
-      type: 'move',
-      rotation,
-      angle: sanitizeAngle(rotation, entry.angle),
-      distanceCm:
-        typeof entry.distanceCm === 'number'
-          ? clampDistanceCm(entry.distanceCm)
-          : typeof entry.distance === 'number'
-            ? clampDistanceCm(Math.round(entry.distance / MAP_UNITS_PER_CM))
-            : DEFAULT_COMMAND_DRAFT.distanceCm,
-    });
-
-    return commands;
-  }, []);
+  }
+  return moves.length ? moves : [firstMove()];
 }
 
-function sanitizePathSegments(value: unknown): PathSegment[] {
-  if (!Array.isArray(value)) {
-    return [];
+function readRecord(row: unknown): GameRecord | null {
+  if (!object(row) || typeof row.id !== 'string' || typeof row.completedAt !== 'string' ||
+      !Number.isFinite(Date.parse(row.completedAt)) ||
+      typeof row.durationMs !== 'number' || !Number.isFinite(row.durationMs) || row.durationMs < 0) {
+    return null;
   }
-
-  return value
-    .filter((entry) => isObject(entry) && isObject(entry.from) && isObject(entry.to))
-    .map((entry) => ({
-      from: {
-        x: typeof entry.from.x === 'number' ? entry.from.x : 0,
-        y: typeof entry.from.y === 'number' ? entry.from.y : 0,
-      },
-      to: {
-        x: typeof entry.to.x === 'number' ? entry.to.x : 0,
-        y: typeof entry.to.y === 'number' ? entry.to.y : 0,
-      },
-    }));
+  return { id: row.id, completedAt: row.completedAt, durationMs: row.durationMs };
 }
 
-function sanitizeRecords(value: unknown): GameRecord[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value
-    .filter((record) => isObject(record))
-    .map((record, index) => ({
-      id: typeof record.id === 'string' ? record.id : `record-${index}`,
-      completedAt:
-        typeof record.completedAt === 'string' ? record.completedAt : new Date().toISOString(),
-      durationMs: typeof record.durationMs === 'number' ? record.durationMs : 0,
-    }))
-    .sort((left, right) => left.durationMs - right.durationMs)
+function readRecords(rows: unknown) {
+  return (Array.isArray(rows) ? rows : []).map(readRecord)
+    .filter((r): r is GameRecord => Boolean(r))
+    .sort((a, b) => a.durationMs - b.durationMs)
     .slice(0, MAX_RECORDS);
 }
 
-export function createDefaultStoredSession(level = 1): StoredSession {
-  return {
-    level,
-    commands: [],
-    turtle: { ...LEVELS[level - 1].start },
-    pathSegments: [],
-    runStartedAt: null,
-    draft: { ...DEFAULT_COMMAND_DRAFT },
-  };
-}
+export function readSave(value: unknown, legacy = false): StoredGameData {
+  const session = startExpedition();
+  const data: StoredGameData = { session, records: [], legacyRecords: [] };
+  if (!object(value)) return data;
+  if (legacy) data.legacyRecords = readRecords(value.records);
+  else {
+    data.records = readRecords(value.records);
+    data.legacyRecords = readRecords(value.legacyRecords);
+  }
+  const s = value.session;
+  if (!object(s)) return data;
+  if (stageId(s.level)) session.level = s.level;
+  const start = legacy ? s.runStartedAt : s.startedAt;
+  session.startedAt = typeof start === 'number' && Number.isFinite(start) && start > 0 ? start : null;
+  session.moves = readMoves(legacy ? s.commands : s.moves);
 
-export function createDefaultStoredGameData(): StoredGameData {
-  return {
-    session: createDefaultStoredSession(1),
-    records: [],
-  };
+  if (legacy) {
+    // v1 saved only the level, without which challenges were solved. Continue
+    // the current puzzle and offer unverified earlier levels in the recap.
+    session.skipped = LEVELS.map(l => l.id).filter(id => id < session.level);
+    if (!Array.isArray(s.commands) || !s.commands.length) session.moves = readMoves([s.draft]);
+    return data;
+  }
+
+  session.attempts = typeof s.attempts === 'number' && Number.isSafeInteger(s.attempts)
+    ? Math.max(0, s.attempts) : 0;
+  session.found = stageIds(s.found);
+  session.hints = stageIds(s.hints);
+  session.skipped = stageIds(s.skipped).filter(id => !session.found.includes(id));
+  const result = readRecord(s.result);
+  const remaining = missing(session);
+  if (s.screen === 'finished' && result && !remaining.length) {
+    session.screen = 'finished';
+    session.result = result;
+  } else if (!remaining.length) {
+    data.session = startExpedition();
+  } else if (s.screen === 'review') {
+    session.screen = 'review';
+  } else if (session.found.includes(session.level)) {
+    session.screen = 'found';
+  }
+  return data;
 }
 
 export function loadStoredGameData(): StoredGameData {
-  if (typeof window === 'undefined') {
-    return createDefaultStoredGameData();
-  }
-
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-
-    if (!raw) {
-      return createDefaultStoredGameData();
-    }
-
-    const parsed = JSON.parse(raw) as Partial<StoredGameData>;
-    const sessionSource: Partial<StoredSession> = isObject(parsed.session)
-      ? (parsed.session as Partial<StoredSession>)
-      : {};
-    const level = sanitizeLevel(sessionSource.level);
-
-    return {
-      session: {
-        level,
-        commands: sanitizeCommands(sessionSource.commands),
-        turtle: sanitizeTurtle(sessionSource.turtle, LEVELS[level - 1].start),
-        pathSegments: sanitizePathSegments(sessionSource.pathSegments),
-        runStartedAt:
-          typeof sessionSource.runStartedAt === 'number' ? sessionSource.runStartedAt : null,
-        draft: sanitizeDraft(sessionSource.draft),
-      },
-      records: sanitizeRecords(parsed.records),
-    };
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved) return readSave(JSON.parse(saved));
+    const previous = window.localStorage.getItem(OLD_KEY);
+    if (previous) return readSave(JSON.parse(previous), true);
   } catch {
-    return createDefaultStoredGameData();
+    // A blocked browser store must not prevent a lesson.
   }
+  return readSave(null);
 }
 
-export function saveStoredGameData(data: StoredGameData) {
-  if (typeof window === 'undefined') {
-    return;
-  }
-
+export function saveStoredGameData(data: StoredGameData): boolean {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    return true;
   } catch {
-    // Ignore storage quota errors and keep the game usable.
+    return false;
   }
 }

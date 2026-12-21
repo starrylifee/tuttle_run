@@ -1,42 +1,23 @@
+import { Icon } from './Icon';
 import { ModalShell } from './ModalShell';
 
-interface GuideModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-}
-
-export function GuideModal({ isOpen, onClose }: GuideModalProps) {
+export function GuideModal({ onClose }: { onClose: () => void }) {
   return (
-    <ModalShell
-      isOpen={isOpen}
-      eyebrow="학습 안내"
-      title="이 순서대로 해 보세요"
-      onClose={onClose}
-      actions={
-        <button className="button button--primary" onClick={onClose}>
-          시작하기
-        </button>
-      }
-    >
-      <div className="modal-copy">
-        <p>처음에는 아래 순서만 따라 하면 돼요.</p>
-      </div>
-
-      <div className="modal-steps">
-        <article className="modal-step">
-          <strong>1. 명령 고르기</strong>
-          <p>먼저 이동할지, 보물을 잡을지 골라 주세요.</p>
-        </article>
-        <article className="modal-step">
-          <strong>2. 방향과 거리 정하기</strong>
-          <p>필요하면 회전 방향을 고르고, 이동 거리를 정수 cm로 넣어 주세요.</p>
-        </article>
-        <article className="modal-step">
-          <strong>3. 스택 확인 후 실행하기</strong>
-          <p>명령 순서를 확인한 뒤 실행하면 거북이가 그대로 움직여요.</p>
-        </article>
-      </div>
-    <div role="navigation" aria-label="앱 운영 및 정책" data-apptteul-footer="" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: '0 0.8em', margin: '0.6rem 0 0', color: '#485862', fontSize: '0.82rem', lineHeight: '1.45' }}>
+    <ModalShell isOpen eyebrow="놀이 방법" title="교문에서 출발해요" onClose={onClose}
+      actions={<button className="button button--primary" onClick={onClose}>지도로 돌아가기</button>}>
+      <ol className="guide">
+        <li><Icon name="turtle" size={56} />
+          <div><strong>거북이의 머리가 앞이에요</strong>
+            <p>왼쪽이나 오른쪽을 누르면 90° 돌아요. 점선으로 갈 길을 살펴봐요.</p></div></li>
+        <li><Icon name="right" size={38} />
+          <div><strong>한 칸은 1cm예요</strong>
+            <p>이름이 적힌 곳을 피해요. 더 꺾으려면 ‘이동 추가’를 눌러요.</p></div></li>
+        <li><Icon name="chest" size={46} />
+          <div><strong>노란 원 안에 멈춰요</strong>
+            <p>마지막에 거북이가 보물을 잡아요. ‘실행하기’를 누를 때마다 교문에서 출발해요.</p></div></li>
+      </ol>
+      <p className="aside-note">처음 실행할 때부터 시간을 재요. 건너뛴 단계도 직접 풀면 완주할 수 있어요.</p>
+      <div role="navigation" aria-label="앱 운영 및 정책" data-apptteul-footer="" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: '0 0.8em', margin: '0.6rem 0 0', color: '#485862', fontSize: '0.82rem', lineHeight: '1.45' }}>
         <span><a href="https://apptteul.vercel.app/" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', textUnderlineOffset: '0.16em', color: 'inherit', display: 'inline-block', padding: '0.3em 0' }}>앱뜰</a>의 교육용 앱</span>
         <a href="https://apptteul.vercel.app/policies/tuttle-run/privacy" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', textUnderlineOffset: '0.16em', color: 'inherit', display: 'inline-block', padding: '0.3em 0' }}>개인정보 처리방침</a>
         <a href="https://apptteul.vercel.app/policies/tuttle-run/terms" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline', textUnderlineOffset: '0.16em', color: 'inherit', display: 'inline-block', padding: '0.3em 0' }}>이용약관</a>

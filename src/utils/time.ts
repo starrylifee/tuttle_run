@@ -38,7 +38,7 @@ export function formatPreciseDateTimeForFile(dateString: string) {
 export async function getCurrentServerTimestamp() {
   const fallback = new Date().toISOString();
 
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || !/^https?:$/.test(window.location.protocol)) {
     return fallback;
   }
 
@@ -46,6 +46,7 @@ export async function getCurrentServerTimestamp() {
     const response = await fetch(window.location.href, {
       method: 'HEAD',
       cache: 'no-store',
+      signal: AbortSignal.timeout(2500),
     });
     const headerValue = response.headers.get('date');
 

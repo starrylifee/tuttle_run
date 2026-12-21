@@ -1,59 +1,34 @@
 import type { GameRecord } from '../../types/game';
 import { formatDateTime, formatDuration } from '../../utils/time';
+import { Icon } from './Icon';
 import { ModalShell } from './ModalShell';
 
-interface RecordsModalProps {
-  isOpen: boolean;
-  bestTimeText: string;
-  records: GameRecord[];
-  onClose: () => void;
+function Times({ entries }: { entries: GameRecord[] }) {
+  return <ol className="time-list">
+    {entries.map((r, index) => (
+      <li key={r.id}>
+        <span>{index === 0 && <Icon name="trophy" size={22} />}{index + 1}위</span>
+        <strong>{formatDuration(r.durationMs)}</strong>
+        <small>{formatDateTime(r.completedAt)}</small>
+      </li>
+    ))}
+  </ol>;
 }
 
-export function RecordsModal({
-  isOpen,
-  bestTimeText,
-  records,
-  onClose,
-}: RecordsModalProps) {
+export function RecordsModal({ records, previous, writable, onClose }: {
+  records: GameRecord[]; previous: GameRecord[]; writable: boolean; onClose: () => void;
+}) {
   return (
-    <ModalShell
-      isOpen={isOpen}
-      eyebrow="기록 보기"
-      title="기록 보관함"
-      onClose={onClose}
-      size="wide"
-      actions={
-        <button className="button button--primary" onClick={onClose}>
-          닫기
-        </button>
-      }
-    >
-      <div className="records-modal__summary">
-        <div>
-          <span>최고 기록</span>
-          <strong>{bestTimeText}</strong>
-        </div>
-        <div>
-          <span>저장 위치</span>
-          <strong>브라우저 로컬 스토리지</strong>
-        </div>
-      </div>
-
-      <div className="records-modal__list">
-        {records.length === 0 ? (
-          <div className="records-modal__empty">아직 저장된 완료 기록이 없습니다.</div>
-        ) : (
-          records.map((record, index) => (
-            <article key={record.id} className="records-modal__item">
-              <div>
-                <span>{index === 0 ? '최고 기록' : `${index + 1}위 기록`}</span>
-                <strong>{formatDuration(record.durationMs)}</strong>
-              </div>
-              <small>{formatDateTime(record.completedAt)}</small>
-            </article>
-          ))
-        )}
-      </div>
+    <ModalShell isOpen title="완주 기록" eyebrow="이 기기의 기록" onClose={onClose}>
+      {records.length ? <Times entries={records} /> : <p>보물 5개를 모두 찾으면 여기에 시간이 남아요.</p>}
+      {previous.length > 0 && (
+        <details>
+          <summary>이전 버전 기록 {previous.length}개</summary>
+          <p>예전에는 건너뛴 단계도 포함했어요.</p>
+          <Times entries={previous} />
+        </details>
+      )}
+      <p className="aside-note">{writable ? '이 브라우저에 가장 빠른 기록 8개까지 저장해요.' : '현재 창을 닫으면 새 기록이 사라져요.'}</p>
     </ModalShell>
   );
 }

@@ -1,212 +1,79 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AdminPasswordModal } from './components/game/AdminPasswordModal';
 import { CommandPanel } from './components/game/CommandPanel';
 import { GameBoard } from './components/game/GameBoard';
 import { GuideModal } from './components/game/GuideModal';
-import { MissionModal } from './components/game/MissionModal';
+import { Icon } from './components/game/Icon';
+import { ModalShell } from './components/game/ModalShell';
 import { RecordsModal } from './components/game/RecordsModal';
-import { ResultModal } from './components/game/ResultModal';
+import { ResultPanel } from './components/game/ResultPanel';
 import { StageSolutionModal } from './components/game/StageSolutionModal';
 import { StatusBar } from './components/game/StatusBar';
-import { ToastViewport } from './components/game/ToastViewport';
-import { LEVELS } from './data/gameData';
 import { useGameEngine } from './hooks/useGameEngine';
-import { formatDuration } from './utils/time';
 
-const GUIDE_STORAGE_KEY = 'turtle-school-guide-seen:v1';
+type Overlay = 'guide' | 'records' | 'teacher' | 'answer' | 'restart' | null;
 
-function App() {
+export default function App() {
   const game = useGameEngine();
-  const [isGuideOpen, setIsGuideOpen] = useState(() => {
-    if (typeof window === 'undefined') {
-      return false;
-    }
-
-    return window.localStorage.getItem(GUIDE_STORAGE_KEY) !== '1';
-  });
-  const [isMissionOpen, setIsMissionOpen] = useState(false);
-  const [isRecordsOpen, setIsRecordsOpen] = useState(false);
-  const [isAdminPasswordOpen, setIsAdminPasswordOpen] = useState(false);
-  const [lastMissionLevel, setLastMissionLevel] = useState<number | null>(null);
-  const solutionLevelData = game.stageSolution ? LEVELS[game.stageSolution.level - 1] : null;
-
-  useEffect(() => {
-    if (game.resultOpen || isGuideOpen) {
-      return;
-    }
-
-    if (lastMissionLevel !== game.level) {
-      setIsMissionOpen(true);
-      setLastMissionLevel(game.level);
-    }
-  }, [game.level, game.resultOpen, isGuideOpen, lastMissionLevel]);
-
-  function openGuide() {
-    setIsMissionOpen(false);
-    setIsRecordsOpen(false);
-    setIsGuideOpen(true);
-  }
-
-  function closeGuide() {
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem(GUIDE_STORAGE_KEY, '1');
-    }
-
-    setIsGuideOpen(false);
-  }
-
-  function openMission() {
-    setIsGuideOpen(false);
-    setIsRecordsOpen(false);
-    setIsMissionOpen(true);
-    setLastMissionLevel(game.level);
-  }
-
-  function openRecords() {
-    setIsGuideOpen(false);
-    setIsMissionOpen(false);
-    setIsRecordsOpen(true);
-  }
-
-  function openAdminPassword() {
-    setIsAdminPasswordOpen(true);
-  }
-
-  function closeAdminPassword() {
-    setIsAdminPasswordOpen(false);
-  }
-
-  function confirmGiveUpLevel() {
-    setIsAdminPasswordOpen(false);
-    game.giveUpLevel();
-  }
+  const [modal, setModal] = useState<Overlay>(null);
+  const close = () => setModal(null);
+  const { session } = game;
+  const isPlaying = session.screen === 'play';
+  const running = Boolean(game.motion);
 
   return (
-    <>
-      <div className="app-shell">
-        <header className="app-topbar">
-          <div className="app-topbar__brand">
-            <div className="app-topbar__mark">T</div>
+    <div className="school-app">
+      <header className="masthead">
+        <div className="wrap top">
+          <div className="brand">
+            <Icon name="turtle" size={64} />
             <h1>거북이 학교 보물찾기</h1>
           </div>
-
-          <div className="app-topbar__status">
-            <StatusBar
-              level={game.level}
-              totalLevels={LEVELS.length}
-              elapsedText={game.elapsedText}
-              commandCount={game.commands.length}
-              unitText="정수 cm"
-            />
-          </div>
-
-          <div className="app-topbar__actions">
-            <button className="button button--subtle button--compact" onClick={openGuide}>
-              학습 안내
+          <div className="tools">
+            <div className="timer" aria-label="탐험 시간" role="timer">
+              <Icon name="time" size={22} />{game.elapsedText}
+            </div>
+            <button onClick={() => setModal('guide')} disabled={running} aria-label="놀이 방법">
+              <Icon name="help" /><span>놀이 방법</span>
             </button>
-            <button className="button button--subtle button--compact" onClick={openMission}>
-              현재 목표
+            <button onClick={() => setModal('records')} disabled={running} aria-label="기록 보기">
+              <Icon name="trophy" /><span>기록</span>
             </button>
-            <button className="button button--subtle button--compact" onClick={openRecords}>
-              기록 보기
+            <button onClick={() => setModal('restart')} disabled={running} aria-label="처음부터">
+              <Icon name="reset" /><span>처음부터</span>
             </button>
           </div>
-        </header>
-
-        <main className="app-grid">
-          <section className="surface-card surface-card--board">
-            <GameBoard
-              currentLevel={game.currentLevel}
-              level={game.level}
-              turtle={game.turtle}
-              pathSegments={game.pathSegments}
-              isRunning={game.isRunning}
-              flashObstacleId={game.flashObstacleId}
-              boundaryPulse={game.boundaryPulse}
-              treasureCollected={game.treasureCollected}
-            />
-          </section>
-
-          <aside className="app-sidebar">
-            <CommandPanel
-              level={game.level}
-              draft={game.draft}
-              commands={game.commands}
-              isRunning={game.isRunning}
-              activeCommandIndex={game.activeCommandIndex}
-              onDraftChange={game.updateDraft}
-              onAddMoveCommand={game.addMoveCommand}
-              onAddCatchCommand={game.addCatchCommand}
-              onRemoveCommand={game.removeCommand}
-              onRunCommands={game.runCommands}
-              onResetLevel={game.resetLevel}
-              onGiveUpLevel={openAdminPassword}
-            />
-          </aside>
-        </main>
-      </div>
-
-      <ToastViewport toasts={game.toasts} onDismiss={game.dismissToast} />
-
-      <GuideModal isOpen={isGuideOpen} onClose={closeGuide} />
-
-      <AdminPasswordModal
-        isOpen={isAdminPasswordOpen}
-        onClose={closeAdminPassword}
-        onSuccess={confirmGiveUpLevel}
-      />
-
-      <MissionModal
-        isOpen={isMissionOpen}
-        level={game.level}
-        levelTitle={game.currentLevel.label}
-        goalText={game.currentLevel.goal}
-        onClose={() => setIsMissionOpen(false)}
-      />
-
-      <RecordsModal
-        isOpen={isRecordsOpen}
-        bestTimeText={game.bestRecord ? formatDuration(game.bestRecord.durationMs) : '기록 없음'}
-        records={game.records}
-        onClose={() => setIsRecordsOpen(false)}
-      />
-
-      {game.stageSolution && solutionLevelData ? (
-        <StageSolutionModal
-          isOpen
-          level={game.stageSolution.level}
-          levelData={solutionLevelData}
-          reason={game.stageSolution.reason}
-          onClose={
-            game.stageSolution.reason === 'success'
-              ? game.continueAfterStageSolution
-              : game.retryAfterGiveUp
-          }
-          onPrimaryAction={game.continueAfterStageSolution}
-          onRetryAction={
-            game.stageSolution.reason === 'giveup' ? game.retryAfterGiveUp : undefined
-          }
-          primaryLabel={
-            game.stageSolution.reason === 'success'
-              ? game.stageSolution.level === LEVELS.length
-                ? '결과 보기'
-                : '다음 단계로'
-              : game.stageSolution.level === LEVELS.length
-                ? '처음부터 다시'
-                : '다음 단계로'
-          }
-        />
-      ) : null}
-
-      <ResultModal
-        isOpen={game.resultOpen}
-        finalTimeText={game.finalTimeMs ? formatDuration(game.finalTimeMs) : '00:00'}
-        bestTimeText={game.bestRecord ? formatDuration(game.bestRecord.durationMs) : '기록 없음'}
-        completedAt={game.finalCompletedAt}
-        onRestart={game.restartGame}
-      />
-    </>
+        </div>
+      </header>
+      <main className="wrap game">
+        <StatusBar session={session} />
+        <GameBoard game={game} />
+        <div className="panel-space">
+          {isPlaying
+            ? <CommandPanel key={session.level} game={game} onAnswer={() => setModal('teacher')} />
+            : <ResultPanel game={game} />}
+          {!game.writable && <p role="status" className="local-warning">이 창을 닫으면 이번 탐험 기록이 사라져요.</p>}
+        </div>
+      </main>
+      {modal === 'guide' && <GuideModal onClose={close} />}
+      {modal === 'records' && (
+        <RecordsModal records={game.records} previous={game.legacyRecords} writable={game.writable} onClose={close} />
+      )}
+      {modal === 'teacher' && <AdminPasswordModal isOpen onClose={close} onSuccess={() => {
+        game.seeSolution();
+        setModal('answer');
+      }} />}
+      {modal === 'answer' && (
+        <StageSolutionModal level={game.level} retry={close} skip={() => { game.skip(); close(); }} />
+      )}
+      {modal === 'restart' && (
+        <ModalShell isOpen title="처음부터 다시 할까요?" onClose={close} actions={<>
+          <button className="button button--subtle" onClick={close}>계속하기</button>
+          <button className="button button--primary" onClick={() => { game.restart(); close(); }}>처음부터</button>
+        </>}>
+          <p>이번 탐험의 길과 보물이 사라져요. 완주 기록은 남아요.</p>
+        </ModalShell>
+      )}
+    </div>
   );
 }
-
-export default App;

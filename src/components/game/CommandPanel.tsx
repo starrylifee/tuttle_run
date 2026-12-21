@@ -1,220 +1,170 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { MAX_MOVE_CM, MIN_MOVE_CM } from '../../data/gameData';
-import type { CommandDraft, GameCommand, RotationDirection } from '../../types/game';
-import { formatCommandLabel } from '../../utils/commands';
+import type { Game } from '../../hooks/useGameEngine';
+import type { RotationDirection } from '../../types/game';
+import { validDistance } from '../../utils/route';
+import { Icon } from './Icon';
 
-type CommandType = 'move' | 'catch';
+const directions = [
+  { key: 'left', label: '왼쪽', picture: 'left' },
+  { key: 'none', label: '직진', picture: 'straight' },
+  { key: 'right', label: '오른쪽', picture: 'right' },
+] as const;
 
-const ROTATION_OPTIONS: Array<{
-  value: string;
-  label: string;
-  rotation: RotationDirection;
-  angle: number;
-}> = [
-  { value: 'none:0', label: '회전 없음', rotation: 'none', angle: 0 },
-  { value: 'left:90', label: '왼쪽 90°', rotation: 'left', angle: 90 },
-  { value: 'right:90', label: '오른쪽 90°', rotation: 'right', angle: 90 },
-];
-
-interface CommandPanelProps {
-  level: number;
-  draft: CommandDraft;
-  commands: GameCommand[];
-  isRunning: boolean;
-  activeCommandIndex: number | null;
-  onDraftChange: <Key extends keyof CommandDraft>(key: Key, value: CommandDraft[Key]) => void;
-  onAddMoveCommand: () => void;
-  onAddCatchCommand: () => void;
-  onRemoveCommand: (index: number) => void;
-  onRunCommands: () => void;
-  onResetLevel: () => void;
-  onGiveUpLevel: () => void;
+function feedback({ route, level, motion, failed, invalid, session }: Game) {
+  if (invalid >= 0) return `${invalid + 1}번에 1부터 99까지의 수를 넣어요.`;
+  if (motion) {
+    if (motion.kind === 'catch') return '보물 상자를 열어 볼까요?';
+    const m = session.moves[motion.index];
+    if (motion.kind === 'turn' && m.rotation !== 'none') {
+      return `${motion.index + 1}번 · ${m.rotation === 'left' ? '왼쪽' : '오른쪽'}으로 90° 돌아요.`;
+    }
+    return `${motion.index + 1}번 · 앞으로 ${m.distanceCm}cm 가요.`;
+  }
+  if (!failed) return level.goal;
+  const n = route.legs.length;
+  if (route.hit?.obstacle) return `${n}번에서 ${route.hit.obstacle.name}에 닿았어요. 길을 바꿔요.`;
+  if (route.hit) return `${n}번에서 지도 끝에 닿았어요. 거리를 줄여요.`;
+  return `노란 원까지 약 ${route.gapCm}cm 남았어요. 길을 고쳐 봐요.`;
 }
 
-export function CommandPanel({
-  level,
-  draft,
-  commands,
-  isRunning,
-  activeCommandIndex,
-  onDraftChange,
-  onAddMoveCommand,
-  onAddCatchCommand,
-  onRemoveCommand,
-  onRunCommands,
-  onResetLevel,
-  onGiveUpLevel,
-}: CommandPanelProps) {
-  const [commandType, setCommandType] = useState<CommandType>('move');
-  const [distanceInput, setDistanceInput] = useState(() => String(draft.distanceCm));
+interface Props {
+  game: Game;
+  onAnswer: () => void;
+}
 
-  const selectedRotationValue =
-    draft.rotation === 'none' ? 'none:0' : `${draft.rotation}:${draft.angle}`;
+export function CommandPanel({ game, onAnswer }: Props) {
+  const { session: { moves }, level, failed, route, motion, invalid } = game;
+  const running = Boolean(motion);
+  const list = useRef<HTMLDivElement>(null);
+  const previousLength = useRef(moves.length);
+  const attention = failed ? route.legs.length - 1 : invalid;
+  const indexToShow = running ? motion?.index : attention;
 
+  // Only scroll the program, never pull the school map off screen.
   useEffect(() => {
-    const isValidRotation = ROTATION_OPTIONS.some((option) => option.value === selectedRotationValue);
-
-    if (!isValidRotation) {
-      onDraftChange('rotation', 'none');
-      onDraftChange('angle', 0);
+    const box = list.current;
+    if (!box) return;
+    const added = moves.length > previousLength.current;
+    previousLength.current = moves.length;
+    const index = added ? moves.length - 1 : indexToShow;
+    if (index === undefined || index < 0) return;
+    const row = box.children[index] as HTMLElement | undefined;
+    if (!row) return;
+    if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
+    if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) {
+      box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
     }
-  }, [onDraftChange, selectedRotationValue]);
-
-  useEffect(() => {
-    setDistanceInput(String(draft.distanceCm));
-  }, [draft.distanceCm]);
-
-  function handleRotationChange(value: string) {
-    const nextRotation =
-      ROTATION_OPTIONS.find((option) => option.value === value) ?? ROTATION_OPTIONS[0];
-
-    onDraftChange('rotation', nextRotation.rotation);
-    onDraftChange('angle', nextRotation.angle);
-  }
-
-  function handleDistanceChange(value: string) {
-    setDistanceInput(value);
-
-    if (value === '') {
-      return;
+    if (added) {
+      box.scrollTop = box.scrollHeight;
+      row.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
     }
+  }, [moves.length, indexToShow]);
 
-    onDraftChange('distanceCm', Number(value));
-  }
-
-  function handleDistanceBlur() {
-    if (distanceInput !== '') {
-      return;
-    }
-
-    setDistanceInput(String(draft.distanceCm));
-  }
-
-  function handleAddCommand() {
-    if (commandType === 'catch') {
-      onAddCatchCommand();
-      return;
-    }
-
-    if (distanceInput === '') {
-      setDistanceInput(String(draft.distanceCm));
-      return;
-    }
-
-    onAddMoveCommand();
+  function turn(index: number, rotation: RotationDirection) {
+    game.changeMove(index, { rotation });
   }
 
   return (
-    <section className="surface-card command-panel">
-      <div className="surface-card__header">
+    <section className="control-panel" aria-label="거북이 명령">
+      <div className="panel-head">
         <div>
-          <p className="surface-card__eyebrow">명령 패널</p>
-          <h2>명령어 블록</h2>
+          <p className="eyebrow">{level.id}단계</p>
+          <h2>{level.label}</h2>
         </div>
-        <span className="surface-card__badge">레벨 {level}</span>
+        {(moves.length > 1 || failed) && (
+          <button type="button" className="text-link clear-moves" disabled={running} onClick={game.clear}>
+            <Icon name="reset" size={18} />길 지우기
+          </button>
+        )}
       </div>
-
-      <div className="command-panel__controls">
-        <label className="field">
-          <span>명령</span>
-          <div className="command-builder">
-            <select
-              value={commandType}
-              onChange={(event) => setCommandType(event.target.value as CommandType)}
-              disabled={isRunning}
-            >
-              <option value="move">이동</option>
-              <option value="catch">보물 잡기</option>
-            </select>
-
-            {commandType === 'move' ? (
-              <div className="field__inline command-builder__distance">
-                <input
-                  type="number"
-                  min={MIN_MOVE_CM}
-                  max={MAX_MOVE_CM}
-                  step={1}
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  value={distanceInput}
-                  onChange={(event) => handleDistanceChange(event.target.value)}
-                  onBlur={handleDistanceBlur}
-                  disabled={isRunning}
-                />
-                <strong>cm</strong>
-              </div>
-            ) : (
-              <div className="command-builder__spacer" aria-hidden="true" />
-            )}
-
-            <button
-              className="button button--primary command-builder__button"
-              onClick={handleAddCommand}
-              disabled={isRunning}
-            >
-              명령입력
-            </button>
-          </div>
-        </label>
-
-        <label className="field">
-          <span>회전 방향</span>
-          <select
-            value={selectedRotationValue}
-            onChange={(event) => handleRotationChange(event.target.value)}
-            disabled={isRunning || commandType === 'catch'}
-          >
-            {ROTATION_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      <div className="command-panel__stack">
-        <span className="command-panel__stack-title">명령 스택</span>
-        <div className="command-list">
-          {commands.length === 0 ? (
-            <div className="command-list__empty">아직 쌓인 명령이 없어요.</div>
-          ) : (
-            commands.map((command, index) => (
-              <div
-                key={`${command.type}-${index}`}
-                className={[
-                  'command-item',
-                  command.type === 'catch' ? 'command-item--catch' : 'command-item--move',
-                  activeCommandIndex === index ? 'is-active' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-              >
-                <div>
-                  <span className="command-item__step">{index + 1}</span>
-                  <p>{formatCommandLabel(command)}</p>
+      <p id="feedback" className={`prompt${failed || invalid >= 0 ? ' trouble' : ''}`} role="status">
+        {feedback(game)}
+      </p>
+      <div className="program">
+        <div className="moves" ref={list}>
+          {moves.map((move, index) => {
+            const value = move.distanceCm;
+            const num = index + 1;
+            return (
+              <div key={index} role="group" aria-label={`${num}번 이동`}
+                className={`block move${attention === index ? ' wrong' : ''}${motion?.index === index ? ' active' : ''}`}>
+                <span className="order">{num}</span>
+                <div className="turns" role="group" aria-label="거북이가 보는 쪽에서 방향 고르기">
+                  {directions.map(({ key, label, picture }) => (
+                    <button type="button" key={key} disabled={running} onClick={() => turn(index, key)}
+                      aria-pressed={key === move.rotation} aria-label={`${num}번 ${label}${key === 'none' ? '' : ' 90도'}`}>
+                      <Icon name={picture} size={24} />
+                      <span>{label}</span>
+                    </button>
+                  ))}
                 </div>
-                <button onClick={() => onRemoveCommand(index)} disabled={isRunning} aria-label="명령 제거">
-                  삭제
-                </button>
+                <div className="stepper">
+                  <button type="button" aria-label={`${num}번 1cm 줄이기`}
+                    disabled={running || (value ?? MIN_MOVE_CM) <= MIN_MOVE_CM}
+                    onClick={() => game.changeMove(index, { distanceCm: (value ?? MIN_MOVE_CM) - 1 })}>
+                    <Icon name="minus" size={19} />
+                  </button>
+                  <label>
+                    <input inputMode="numeric" type="text" autoComplete="off"
+                      enterKeyHint="go" value={value ?? ''} disabled={running}
+                      aria-label={`${num}번 이동 거리 cm`}
+                      aria-invalid={!validDistance(value)} aria-describedby="feedback"
+                      onFocus={e => e.currentTarget.select()}
+                      onClick={e => e.currentTarget.select()}
+                      onKeyDown={event => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          if (!event.nativeEvent.isComposing && !event.repeat) {
+                            event.currentTarget.blur();
+                            game.run();
+                          }
+                        }
+                        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                          event.preventDefault();
+                          const delta = event.key === 'ArrowUp' ? 1 : -1;
+                          const distanceCm = Math.min(MAX_MOVE_CM, Math.max(MIN_MOVE_CM, (value ?? 0) + delta));
+                          game.changeMove(index, { distanceCm });
+                        }
+                      }}
+                      onChange={event => {
+                        const text = event.target.value;
+                        // Reject pasted values such as "100" instead of truncating them to 10 cm.
+                        game.changeMove(index, { distanceCm: /^[0-9]{1,2}$/.test(text) ? Number(text) : null });
+                      }}
+                    />cm
+                  </label>
+                  <button type="button" aria-label={`${num}번 1cm 늘리기`}
+                    disabled={running || (value ?? 0) >= MAX_MOVE_CM}
+                    onClick={() => game.changeMove(index, { distanceCm: (value ?? 0) + 1 })}>
+                    <Icon name="plus" size={19} />
+                  </button>
+                </div>
+                {moves.length > 1 && (
+                  <button className="remove" type="button" disabled={running} aria-label={`${num}번 이동 지우기`}
+                    onClick={() => game.removeMove(index)}><Icon name="close" size={20} /></button>
+                )}
               </div>
-            ))
-          )}
+            );
+          })}
+        </div>
+        <div className={`block grab${motion?.kind === 'catch' ? ' active' : ''}`}>
+          <span className="order">{moves.length + 1}</span>
+          <Icon name="chest" size={39} />
+          <span>보물 잡기</span>
+          <button type="button" className="add" disabled={running} onClick={game.addMove}>
+            <Icon name="plus" size={18} />이동 추가
+          </button>
         </div>
       </div>
-
-      <div className="command-panel__actions">
-        <button className="button button--primary" onClick={onRunCommands} disabled={isRunning}>
-          {isRunning ? '실행 중...' : '명령 실행'}
+      <div className="commands-actions">
+        <button type="button" className="button button--primary run" disabled={running || invalid !== -1} onClick={game.run}>
+          <Icon name="play" size={24} />{running ? '이동 중' : failed ? '다시 실행' : '실행하기'}
         </button>
-        <button className="button button--subtle" onClick={onResetLevel} disabled={isRunning}>
-          초기화
+        <button type="button" className="button button--subtle answer" disabled={running} onClick={onAnswer}>
+          <Icon name="lock" size={19} />정답 보기
         </button>
       </div>
-
-      <button className="link-button command-panel__give-up" onClick={onGiveUpLevel} disabled={isRunning}>
-        포기하고 정답 보기
-      </button>
     </section>
   );
 }
